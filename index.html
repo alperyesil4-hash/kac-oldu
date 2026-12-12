@@ -96,7 +96,7 @@ pre,.scroll{overflow-x:auto}
   </div>
   <div id="alloc" class="alloc" role="img" aria-label="Varlık türü dağılımı"></div>
   <div id="legend" class="legend"></div>
-  <p id="sampleNote" class="sample" hidden>Bu bir örnek portföy (fiyatlar 10 Aralık 2026 piyasa verisi). İlk varlığını eklediğinde örnekler kaybolur.</p>
+  <p id="sampleNote" class="sample" hidden>Bu bir örnek portföy (fiyatlar 10 Aralık 2026 piyasa verisi). İlk varlığını eklediğinde örnekler kaybolur. <button id="hideSample" type="button">Örneği kapat</button></p>
 </div></section>
 
 <style>
@@ -283,8 +283,10 @@ const nfC={};
 const nf=(a,b=a)=>{const k=a+'-'+b;const f=nfC[k]||(nfC[k]=new Intl.NumberFormat('tr-TR',{minimumFractionDigits:a,maximumFractionDigits:b}));return x=>f.format(x)};
 const qf=new Intl.NumberFormat('tr-TR',{maximumFractionDigits:8});
 const key=h=>h.type+':'+h.sym;
-const list=()=>S.holdings.length?S.holdings:SAMPLE;
-const isSample=()=>!S.holdings.length;
+let started=false;try{started=localStorage.getItem('ko.started')==='1'}catch(e){}
+function markStarted(){started=true;try{localStorage.setItem('ko.started','1')}catch(e){}}
+const list=()=>(S.holdings.length||started)?S.holdings:SAMPLE;
+const isSample=()=>!S.holdings.length&&!started;
 function priceRec(k){if(k==='fx:TRY')return{p:1,t:Date.now(),src:'fixed'};return S.prices[k]||(SEED[k]!=null?{p:SEED[k],t:T0,src:'seed'}:null)}
 const price=k=>priceRec(k)?.p??null;
 const usd=()=>price('fx:USD')||51;
@@ -335,7 +337,7 @@ function render(){
   const sv={v:h=>-valT(h),pl:h=>-(h.cost?valT(h)-costT(h):-Infinity),plp:h=>-(h.cost?(valT(h)-costT(h))/costT(h):-Infinity),plat:h=>(h.plat||'~'),type:h=>h.type};
   const f=sv[S.sort];R=[...R].sort((a,b)=>{const x=f(a),y=f(b);return typeof x==='string'?x.localeCompare(y,'tr')||valT(b)-valT(a):x-y});
   $('#fChip').hidden=!S.filter;if(S.filter)$('#fTxt').textContent=S.filter.by==='plat'?S.filter.v:TYPES[S.filter.v].l;
-  $('#empty').hidden=!!R.length;
+  $('#empty').hidden=!!R.length;$('#empty').textContent=L.length?'Bu filtrede varlık yok.':'Henüz varlık yok. Üstteki “+ Varlık ekle” düğmesiyle başla.';
   $('#rows').innerHTML=R.map(h=>{const v=valT(h),c=h.cost?costT(h):0,d=v-c,pr=priceRec(key(h)),cur=curOf(h);
     const tag=pr?(pr.src==='manual'?'<span class="tagm">elle</span>':pr.src==='seed'?'<span class="tagm">'+dshort(pr.t)+'</span>':''):'<span class="tagm">fiyat yok</span>';
     return`<tr tabindex="0" data-id="${esc(h.id)}"><td><b><span class="sw" style="background:${TYPES[h.type].c}"></span>${esc(nameOf(h))}</b><small>${esc(h.plat||'Platformsuz')} · ${esc(TYPES[h.type].l)}</small></td>
@@ -389,7 +391,7 @@ const LS='ko.portfoy.v1';
 function saveLocal(){try{localStorage.setItem(LS,JSON.stringify({holdings:S.holdings,prices:S.prices,history:S.history}));return true}catch(e){return false}}
 function useLocal(msg){if(store.mode==='db')return;store.mode='local';
   try{const x=JSON.parse(localStorage.getItem(LS)||'null');if(x){const ids=new Set(S.holdings.map(h=>h.id));S.holdings=[...(x.holdings||[]).filter(h=>!ids.has(h.id)),...S.holdings];S.prices={...(x.prices||{}),...S.prices};S.history=x.history||[]}}catch(e){}
-  S.loaded=true;S.fromCache=false;if(msg)toast(msg);flushPending();snapHistory();render()}
+  if(S.holdings.length)markStarted();S.loaded=true;S.fromCache=false;if(msg)toast(msg);flushPending();snapHistory();render()}
 let mT,mBusy=false,mDirty=false;
 function scheduleSave(){clearTimeout(mT);mT=setTimeout(flushMeta,1200)}
 async function flushMeta(){
@@ -413,6 +415,7 @@ async function flushPending(){
   else if(pend.size||pendDel.size)flushPending();else setSave('Hesabına kaydedildi ✓');
 }
 async function putH(h){
+  markStarted();
   const i=S.holdings.findIndex(x=>x.id===h.id);if(i>=0)S.holdings[i]=h;else S.holdings.push(h);
   pendDel.delete(h.id);pend.set(h.id,h);flushPending();
 }
@@ -516,6 +519,7 @@ $('#delBtn').addEventListener('click',async()=>{const b=$('#delBtn');if(b.datase
 
 /* ---------- events ---------- */
 $('#addBtn').addEventListener('click',()=>openDlg(null,true));
+$('#hideSample').addEventListener('click',()=>{markStarted();S.filter=null;render()});
 $('#hideBtn').addEventListener('click',()=>{S.hide=!S.hide;try{localStorage.setItem('ko.hide',S.hide?'1':'0')}catch(e){}render()});
 $('#refBtn').addEventListener('click',()=>{S.live=null;renderStatus();refreshLive()});
 document.querySelectorAll('[data-den]').forEach(b=>b.addEventListener('click',()=>{S.den=b.dataset.den;try{localStorage.setItem('ko.den',S.den)}catch(e){}render()}));
