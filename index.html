@@ -490,7 +490,9 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshSer
 let editId=null;
 $('#fType').innerHTML=Object.entries(TYPES).map(([k,t])=>`<option value="${k}">${esc(t.l)}</option>`).join('');
 function fillLists(){const t=$('#fType').value;
-  $('#symList').innerHTML=TYPES[t].sug.map(s=>`<option value="${s}">${esc(t==='gold'?GOLD[s][0]:t==='fx'?FXN[s]:s)}</option>`).join('');
+  const srvSyms=(t==='bist'||t==='us')&&S.srvData?.[t]?Object.keys(S.srvData[t]).sort((x,y)=>x.localeCompare(y,'en')):[];
+  const sugs=[...new Set([...TYPES[t].sug,...srvSyms])];
+  $('#symList').innerHTML=sugs.map(s=>`<option value="${esc(s)}">${esc(t==='gold'?GOLD[s][0]:t==='fx'?FXN[s]:s)}</option>`).join('');
   const used=[...new Set(S.holdings.map(h=>h.plat).filter(Boolean))];$('#platList').innerHTML=[...used,...PLATS.filter(p=>!used.includes(p))].map(p=>`<option value="${esc(p)}">`).join('');
   $('#fCurL').hidden=t!=='other';const cur=t==='other'?$('#fCur').value:TYPES[t].cur;$('#fCostCur').textContent='('+cur+')';$('#fPriceCur').textContent='('+cur+')';
   const live=S.live&&TYPES[t].auto;$('#fPriceL').hidden=live;
