@@ -38,12 +38,13 @@ def last_price(code):
         rows = post("fonFiyatBilgiGetir", {"fonKodu": code, "dil": "TR", "periyod": 1})
     except Exception:
         return code, None
-    best = None
-    for r in rows:
-        d, p = str(r.get("tarih") or "")[:10], r.get("fiyat")
-        if p and (best is None or d > best[0]):
-            best = (d, float(p), r.get("fonUnvan") or "")
-    return code, best
+    pts = sorted({str(r.get("tarih") or "")[:10]: (float(r["fiyat"]), r.get("fonUnvan") or "")
+                  for r in rows if r.get("fiyat")}.items())
+    if not pts:
+        return code, None
+    d, (p, n) = pts[-1]
+    pp = pts[-2][1][0] if len(pts) > 1 else None
+    return code, (d, p, n, pp)
 
 
 def main():
@@ -65,8 +66,8 @@ def main():
     with ThreadPoolExecutor(max_workers=6) as ex:
         for code, best in ex.map(last_price, sorted(names)):
             if best:
-                d, p, n = best
-                funds[code] = {"p": p, "d": d, "n": (n or names.get(code) or "")[:80]}
+                d, p, n, pp = best
+                funds[code] = {"p": p, "d": d, "n": (n or names.get(code) or "")[:80], "pp": pp}
                 got += 1
     # second, gentler pass for funds that did not answer (TEFAS throttles bursts)
     missing = [c for c in sorted(names) if c not in funds or funds[c].get("d", "") < max((v.get("d", "") for v in funds.values()), default="")]
@@ -77,8 +78,8 @@ def main():
             return last_price(c)
         for code, best in ex.map(slow, missing):
             if best:
-                d, p, n = best
-                funds[code] = {"p": p, "d": d, "n": (n or names.get(code) or "")[:80]}
+                d, p, n, pp = best
+                funds[code] = {"p": p, "d": d, "n": (n or names.get(code) or "")[:80], "pp": pp}
                 got += 1
     print(f"second pass tried {len(missing)}")
     if not got:
