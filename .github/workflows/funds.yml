@@ -1,0 +1,36 @@
+name: Fon fiyatlarını güncelle
+
+on:
+  schedule:
+    # UTC: 09:40 and 19:10 Turkey time on weekdays (TEFAS publishes once a day)
+    - cron: "40 6 * * 1-6"
+    - cron: "10 16 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: funds
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch fund prices
+        run: python scripts/fetch_funds.py
+      - name: Commit
+        run: |
+          git config user.name "fiyat-botu"
+          git config user.email "fiyat-botu@users.noreply.github.com"
+          git add data/funds.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Fon fiyatları $(date -u +%Y-%m-%d) [skip ci]"
+          git pull --rebase --autostash
+          git push
