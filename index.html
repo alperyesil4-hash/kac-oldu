@@ -329,12 +329,13 @@ const TYPES={
   crypto:{l:'Kripto',c:'#e4572e',cur:'USD',sug:['BTC','ETH','SOL','XRP','BNB','AVAX','DOGE','ADA','USDT']},
   fx:{l:'Döviz & nakit',c:'#0f9d76',cur:'TRY',sug:['TRY','USD','EUR','GBP','CHF','JPY']},
   gold:{l:'Altın',c:'#d4a017',cur:'TRY',sug:['GRAM','CEYREK','YARIM','TAM','ONS']},
-  bist:{l:'BIST hisse',c:'#1240e0',cur:'TRY',sug:['THYAO','ASELS','BIMAS','KCHOL','TUPRS','ENJSA']},
+  bist:{l:'BIST hisse',c:'#1240e0',cur:'TRY',sug:['ALTIN','THYAO','ASELS','BIMAS','KCHOL','TUPRS','ENJSA']},
   us:{l:'ABD hisse',c:'#0ea5e9',cur:'USD',sug:['AAPL','MSFT','NVDA','GOOGL','AMZN','TSLA','VOO','QQQ']},
   fund:{l:'Fon',c:'#8b5cf6',cur:'TRY',sug:[]},
   other:{l:'Diğer',c:'#64748b',cur:null,sug:[]}
 };
 const GOLD={GRAM:['Gram altın',1],CEYREK:['Çeyrek altın',1.6485],YARIM:['Yarım altın',3.297],TAM:['Tam altın',6.566],ONS:['Ons altın',31.1035]};
+const BLAB={ALTIN:'Altın sertifikası (ALTIN.S1)',GLDTR:'Altın fonu (GLDTR)',GMSTR:'Gümüş fonu (GMSTR)'};
 const FXN={TRY:'Türk lirası',USD:'Amerikan doları',EUR:'Euro',GBP:'İngiliz sterlini',CHF:'İsviçre frangı',JPY:'Japon yeni'};
 const PLATS=['Midas','Binance','BtcTurk','Paribu','OKX TR','Garanti BBVA','İş Bankası','Ziraat Bankası','Akbank','Yapı Kredi','Enpara','QNB','Kuveyt Türk','Papara','İş Yatırım','Gedik Yatırım','İnfo Yatırım','Interactive Brokers','Kuyumcu / evde'];
 const T0=Date.parse('2026-12-10T10:00:00+03:00');
@@ -382,6 +383,7 @@ function nameOf(h){
   if(h.type==='gold')return GOLD[h.sym]?.[0]||h.sym;
   if(h.type==='fx')return FXN[h.sym]?FXN[h.sym]+' ('+h.sym+')':h.sym;
   if(h.type==='fund'){const n=S.fundData?.funds?.[h.sym]?.n;return n?h.sym+' · '+(n.length>40?n.slice(0,38)+'…':n):h.sym}
+  if(h.type==='bist'&&BLAB[h.sym])return h.sym+' · '+BLAB[h.sym];
   return h.sym}
 function conv(v){if(S.den==='USD')return v/usd();if(S.den==='GRAM')return v/(price('gold:GRAM')||6000);return v}
 function money(v,sign){if(S.hide)return'••••';const x=conv(v),a=Math.abs(x),s=sign?(x>0.004?'+':x<-0.004?'−':''):(x<0?'−':'');
@@ -393,6 +395,7 @@ function parseNum(s){s=String(s??'').trim().replace(/[\s₺$€]/g,'');if(!s)ret
 function normSym(type,s){s=String(s||'').trim().split(/\s·\s/)[0].toLocaleUpperCase('tr-TR').replace(/Ç/g,'C').replace(/Ş/g,'S').replace(/Ğ/g,'G').replace(/Ü/g,'U').replace(/Ö/g,'O').replace(/İ/g,'I');
   if(type==='gold'){for(const k of ['GRAM','CEYREK','YARIM','TAM','ONS'])if(s.startsWith(k))return k;if(s.startsWith('CUMHUR'))return'TAM'}
   if(type==='fx'){const m={DOLAR:'USD',EURO:'EUR',TL:'TRY',STERLIN:'GBP',FRANK:'CHF'};return m[s]||s}
+  if(type==='bist'){s=s.replace(/\s+/g,'');const m={'ALTIN.S1':'ALTIN','ALTINS1':'ALTIN'};if(m[s])return m[s];if(/\.E$/.test(s))s=s.slice(0,-2);return s}
   return s.replace(/\s+/g,'')}
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function dstr(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
@@ -506,7 +509,7 @@ $('#favType').innerHTML=Object.entries(TYPES).filter(([k])=>k!=='other').map(([k
 $('#favType').value='bist';
 function fillSyms(t,el){const FD=S.fundData?.funds||{};
   const srv=t==='fund'?Object.keys(FD).sort():(t==='bist'||t==='us')&&S.srvData?.[t]?Object.keys(S.srvData[t]).sort((x,y)=>x.localeCompare(y,'en')):[];
-  el.innerHTML=[...new Set([...TYPES[t].sug,...srv])].map(s=>`<option value="${esc(s)}">${esc(t==='gold'?GOLD[s][0]:t==='fx'?FXN[s]:t==='fund'&&FD[s]?s+' · '+FD[s].n:s)}</option>`).join('')}
+  el.innerHTML=[...new Set([...TYPES[t].sug,...srv])].map(s=>`<option value="${esc(s)}">${esc(t==='gold'?GOLD[s][0]:t==='fx'?FXN[s]:t==='fund'&&FD[s]?s+' · '+FD[s].n:t==='bist'&&BLAB[s]?s+' · '+BLAB[s]:s)}</option>`).join('')}
 $('#favType').addEventListener('change',()=>fillSyms($('#favType').value,$('#favList')));
 $('#favSym').addEventListener('focus',()=>fillSyms($('#favType').value,$('#favList')));
 $('#favForm').addEventListener('submit',e=>{e.preventDefault();const t=$('#favType').value,sym=normSym(t,$('#favSym').value);if(!sym){toast('Sembol yaz');return}
