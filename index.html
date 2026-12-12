@@ -204,7 +204,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
     <ul>
       <li>Kripto, dolar/TL ve altın: Binance'ten her dakika (altın için PAXG ons fiyatı). Çeyrek, yarım ve tam altın gram fiyatından yaklaşık hesaplanır.</li>
       <li>BIST ve ABD hisseleri, döviz: borsa açıkken her 15 dakikada bir, yaklaşık 15–20 dakika gecikmeli. Borsa kapalıyken son kapanış fiyatı görünür.</li>
-      <li>Fonlar: şimdilik elle ya da toplu yapıştırarak.</li>
+      <li>Fonlar: TEFAS'tan günde iki kez; bir önceki iş gününün fiyatı görünür.</li>
       <li>Varlıkların yalnızca bu telefonda saklanır. Ara sıra "Yedeği kopyala" ile yedek al.</li>
       <li>Yatırım tavsiyesi değildir; resmî değerler için kurumunun ekranına bak.</li>
     </ul>
@@ -294,7 +294,7 @@ const curOf=h=>h.type==='other'?(h.cur||'TRY'):TYPES[h.type].cur;
 const rate=c=>c==='USD'?usd():c==='EUR'?(price('fx:EUR')||usd()*1.09):1;
 const valT=h=>(h.qty||0)*(price(key(h))??0)*rate(curOf(h));
 const costT=h=>(h.qty||0)*(h.cost||0)*rate(curOf(h));
-function nameOf(h){if(h.type==='gold')return GOLD[h.sym]?.[0]||h.sym;if(h.type==='fx')return FXN[h.sym]?FXN[h.sym]+' ('+h.sym+')':h.sym;return h.sym}
+function nameOf(h){if(h.type==='fund'){const n=S.fundData?.funds?.[h.sym]?.n;return n?h.sym+' · '+(n.length>46?n.slice(0,44)+'…':n):h.sym}if(h.type==='gold')return GOLD[h.sym]?.[0]||h.sym;if(h.type==='fx')return FXN[h.sym]?FXN[h.sym]+' ('+h.sym+')':h.sym;return h.sym}
 function conv(v){if(S.den==='USD')return v/usd();if(S.den==='GRAM')return v/(price('gold:GRAM')||6000);return v}
 function money(v,sign){if(S.hide)return'••••';const x=conv(v),a=Math.abs(x),s=sign?(x>0?'+':x<0?'−':''):(x<0?'−':'');
   if(S.den==='GRAM')return s+nf(a>=100?0:2)(a)+' gr';const sym=S.den==='USD'?'$':'₺';return s+sym+nf(a>=1000?0:2)(a)}
@@ -469,17 +469,20 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.live)re
 
 /* ---------- server prices (GitHub Actions writes data/prices.json) ---------- */
 const RAW='https://raw.githubusercontent.com/alperyesil4-hash/kac-oldu/main/data/prices.json';
+const RAWF=RAW.replace('prices.json','funds.json');
 function applyServer(){
   const j=S.srvData;if(!j)return false;let ch=false;const at=j.at||{},ts=k=>Date.parse(at[k]||j.updated)||Date.now();
   const put=(k,p,t)=>{if(!(p>0))return;const c=S.prices[k];if(!c||c.t<t||(c.src==='seed')){S.prices[k]={p,t,src:'server'};ch=true}};
   for(const h of list()){const sym=h.sym;
     if(h.type==='bist'&&j.bist?.[sym])put(key(h),j.bist[sym].p,ts('bist'));
-    if(h.type==='us'&&j.us?.[sym])put(key(h),j.us[sym].p,ts('us'));}
+    if(h.type==='us'&&j.us?.[sym])put(key(h),j.us[sym].p,ts('us'));
+    const F=S.fundData?.funds?.[sym];if(h.type==='fund'&&F){const[y,m,d]=F.d.split('-');put(key(h),F.p,new Date(y,m-1,d,18).getTime())}}
   const ut=j.fx?.USD;
   if(j.fx)for(const k in j.fx)put('fx:'+k,j.fx[k],ts('fx'));
   if(j.xauusd&&ut){const g=j.xauusd/31.1035*ut;for(const k in GOLD)put('gold:'+k,g*GOLD[k][1],ts('xauusd'))}
   return ch}
 async function refreshServer(){
+  try{const rf=await fetch(RAWF+'?v='+Math.floor(Date.now()/36e5),{cache:'no-store'});if(rf.ok)S.fundData=await rf.json()}catch(e){try{const c=await caches.match(RAWF);if(c)S.fundData=await c.json()}catch(_){}}
   try{const r=await fetch(RAW+'?v='+Math.floor(Date.now()/12e4),{cache:'no-store'});if(!r.ok)throw 0;S.srvData=await r.json();S.srv=true;S.srvAt=Date.parse(S.srvData.updated)||Date.now()}
   catch(e){try{const c=await caches.match(RAW);if(c){S.srvData=await c.json();S.srvAt=Date.parse(S.srvData.updated)||0}}catch(_){}S.srv=S.srvAt?true:false}
   if(applyServer()){if(store.mode==='local')saveLocal();snapHistory()}render()}
@@ -490,13 +493,14 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshSer
 let editId=null;
 $('#fType').innerHTML=Object.entries(TYPES).map(([k,t])=>`<option value="${k}">${esc(t.l)}</option>`).join('');
 function fillLists(){const t=$('#fType').value;
-  const srvSyms=(t==='bist'||t==='us')&&S.srvData?.[t]?Object.keys(S.srvData[t]).sort((x,y)=>x.localeCompare(y,'en')):[];
+  const FD=S.fundData?.funds||{};
+  const srvSyms=t==='fund'?Object.keys(FD).sort():(t==='bist'||t==='us')&&S.srvData?.[t]?Object.keys(S.srvData[t]).sort((x,y)=>x.localeCompare(y,'en')):[];
   const sugs=[...new Set([...TYPES[t].sug,...srvSyms])];
-  $('#symList').innerHTML=sugs.map(s=>`<option value="${esc(s)}">${esc(t==='gold'?GOLD[s][0]:t==='fx'?FXN[s]:s)}</option>`).join('');
+  $('#symList').innerHTML=sugs.map(s=>`<option value="${esc(s)}">${esc(t==='gold'?GOLD[s][0]:t==='fx'?FXN[s]:t==='fund'&&FD[s]?s+' · '+FD[s].n:s)}</option>`).join('');
   const used=[...new Set(S.holdings.map(h=>h.plat).filter(Boolean))];$('#platList').innerHTML=[...used,...PLATS.filter(p=>!used.includes(p))].map(p=>`<option value="${esc(p)}">`).join('');
   $('#fCurL').hidden=t!=='other';const cur=t==='other'?$('#fCur').value:TYPES[t].cur;$('#fCostCur').textContent='('+cur+')';$('#fPriceCur').textContent='('+cur+')';
   const live=S.live&&TYPES[t].auto;$('#fPriceL').hidden=live;
-  const hint={crypto:'Sembolü borsadaki gibi yaz (BTC, ETH). Fiyat dolar cinsinden; canlı olarak Binance\'ten gelir.',fx:'TRY yazarsan nakit / mevduat olarak sayılır; maliyeti 1 gir.',gold:'GRAM, CEYREK, YARIM, TAM ya da ONS. Çeyrek ve üstü gramdan yaklaşık hesaplanır.',bist:'Fiyat otomatik gelir (~15 dk gecikmeli). Borsa kapalıyken son kapanış kullanılır; fiyat kutusunu boş bırakabilirsin.',us:'Fiyat dolar cinsinden ve otomatik gelir; toplam TL\'ye güncel kurla çevrilir.',fund:'TEFAS fon kodunu yaz, birim fiyatı elle gir.',other:'Kendi seçtiğin para biriminde fiyat ve maliyet gir.'}[t];
+  const hint={crypto:'Sembolü borsadaki gibi yaz (BTC, ETH). Fiyat dolar cinsinden; canlı olarak Binance\'ten gelir.',fx:'TRY yazarsan nakit / mevduat olarak sayılır; maliyeti 1 gir.',gold:'GRAM, CEYREK, YARIM, TAM ya da ONS. Çeyrek ve üstü gramdan yaklaşık hesaplanır.',bist:'Fiyat otomatik gelir (~15 dk gecikmeli). Borsa kapalıyken son kapanış kullanılır; fiyat kutusunu boş bırakabilirsin.',us:'Fiyat dolar cinsinden ve otomatik gelir; toplam TL\'ye güncel kurla çevrilir.',fund:'TEFAS fon kodunu yaz (örn. TTE, AFT, YAC); listeden adıyla seçebilirsin. Fiyat her gün TEFAS\'tan otomatik gelir.',other:'Kendi seçtiğin para biriminde fiyat ve maliyet gir.'}[t];
   $('#fHint').firstElementChild.textContent=hint}
 function openDlg(h,isNew){
   editId=isNew?null:h?.id||null;$('#fTitle').textContent=editId?'Varlığı düzenle':'Varlık ekle';$('#delBtn').hidden=!editId;

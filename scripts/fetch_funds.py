@@ -68,6 +68,19 @@ def main():
                 d, p, n = best
                 funds[code] = {"p": p, "d": d, "n": (n or names.get(code) or "")[:80]}
                 got += 1
+    # second, gentler pass for funds that did not answer (TEFAS throttles bursts)
+    missing = [c for c in sorted(names) if c not in funds or funds[c].get("d", "") < max((v.get("d", "") for v in funds.values()), default="")]
+    import time
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        def slow(c):
+            time.sleep(0.4)
+            return last_price(c)
+        for code, best in ex.map(slow, missing):
+            if best:
+                d, p, n = best
+                funds[code] = {"p": p, "d": d, "n": (n or names.get(code) or "")[:80]}
+                got += 1
+    print(f"second pass tried {len(missing)}")
     if not got:
         print("no fund prices fetched", file=sys.stderr)
         sys.exit(1)
