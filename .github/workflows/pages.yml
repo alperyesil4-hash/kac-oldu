@@ -28,6 +28,7 @@ jobs:
         run: |
           mkdir _site
           cp index.html manifest.webmanifest sw.js icon-192.png icon-512.png _site/
+          cp -r butce _site/butce
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
       - id: d
