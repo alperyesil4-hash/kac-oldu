@@ -1,15 +1,20 @@
 name: Fiyatları güncelle
 
+# GitHub's own scheduler fires late or skips runs, so this workflow does not rely on it for
+# every update. One run stays alive through the trading day and fetches prices every 15
+# minutes; before its 6-hour limit it starts the next run itself. The schedules below are
+# only backup kicks in case the chain ever breaks.
 on:
   schedule:
-    # UTC. BIST 10:00-18:10 TR = 07-15 UTC; US market until ~21 UTC. Weekdays every 15 min.
-    - cron: "4,19,34,49 7-21 * * 1-5"
-    # Once a day at weekends so the file stays fresh
-    - cron: "23 9 * * 0,6"
+    - cron: "11 6 * * 1-5"    # 09:11 Turkey time, before BIST opens
+    - cron: "41 10 * * 1-5"   # backup
+    - cron: "41 14 * * 1-5"   # backup, US session
+    - cron: "23 9 * * 0,6"    # weekends: one refresh
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: prices
@@ -18,20 +23,34 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Fetch prices
-        run: python scripts/fetch_prices.py
-      - name: Commit
+      - name: Fetch prices every 15 minutes while markets are open
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "fiyat-botu"
           git config user.email "fiyat-botu@users.noreply.github.com"
-          git add data/prices.json
-          git diff --cached --quiet && exit 0
-          git commit -m "Fiyatlar $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]"
-          git pull --rebase --autostash
-          git push
+          START=$(date +%s)
+          while true; do
+            python scripts/fetch_prices.py || echo "fetch failed, keeping old prices"
+            git add data/prices.json
+            if ! git diff --cached --quiet; then
+              git commit -qm "Fiyatlar $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]"
+              git pull -q --rebase --autostash && git push -q || echo "push failed, will retry next round"
+            fi
+            DOW=$(date -u +%u); HM=$((10#$(date -u +%H%M)))
+            if [ "$DOW" -gt 5 ] || [ "$HM" -gt 2115 ]; then
+              echo "Markets closed, stopping."; exit 0
+            fi
+            if [ $(( $(date +%s) - START )) -gt 20100 ]; then
+              echo "Close to the time limit, starting the next run."
+              gh workflow run prices.yml --ref main -R "$GITHUB_REPOSITORY"
+              exit 0
+            fi
+            sleep 900
+          done
